@@ -95,14 +95,15 @@ const JOK={n:"Repas joker ⭐",joker:true,q:{}};
 const asMeal=r=>({r,n:r[2],q:r[4]});
 /* plat prévu au créneau n ; un plat refusé est remplacé sans décaler le reste du mois */
 function planned(w,n){const l=season(w),h=hated();if(!l.length)return null;const r=l[n%l.length];if(!h.has(r[0]))return asMeal(r);const f=l.filter(x=>!h.has(x[0]));return f.length?asMeal(f[(n*5+11)%f.length]):null}
+const veille=()=>new Set(P().veille||[]);
 function meal(w,d,i){if(i==0){const all=list(PDJ);if(!all.length)return null;const pref=d<5?[0,1,2]:[3,2,0];const good=pref.map(k=>PDJ[k]).filter(x=>all.includes(x));const l=good.length?good:all;return{n:l[d%l.length][0],q:l[d%l.length][1]}}
 if(i==2){const l=list(COL);return l.length?{n:l[(d+w)%l.length][0],q:l[(d+w)%l.length][1]}:null}
 const c=DB.choix[`w${w}d${d}i${i}`];if(c=="joker"||(!c&&joker(d,i)))return JOK;
 if(c){const r=REC(c);if(r&&pool(w).includes(r))return asMeal(r)}
-if(P().restes){if(i==3)return planned(w,w*7+d);const prev=meal(d?w:(w+3)%4,(d+6)%7,3);if(prev&&prev.r&&pool(w).includes(prev.r))return{...prev,reste:true};return planned(w,w*7+d+9)}
+if(i==1){const prev=meal(d?w:(w+3)%4,(d+6)%7,3);if(prev&&prev.r&&veille().has(prev.r[0])&&pool(w).includes(prev.r))return{...prev,reste:true}}
 return planned(w,(w*7+d)*2+(i==3?1:0))}
-/* avec les restes : repas du lendemain midi préparé en même temps que ce dîner */
-function extra(w,d,i){if(!P().restes||i!=3)return null;const w2=d<6?w:(w+1)%4,d2=(d+1)%7,n=meal(w2,d2,1);return n&&n.reste&&n.r===meal(w,d,3).r?{w:w2,d:d2,m:n}:null}
+/* plat choisi pour la veille : repas du lendemain midi préparé en même temps que ce dîner */
+function extra(w,d,i){if(i!=3)return null;const w2=d<6?w:(w+1)%4,d2=(d+1)%7,n=meal(w2,d2,1);return n&&n.reste&&n.r===meal(w,d,3).r?{w:w2,d:d2,m:n}:null}
 function weekStart(w){const t0=new Date(P().debut+"T12:00"),cur=Math.max(0,Math.floor((new Date(now()+"T12:00")-t0)/6048e5));let n=cur-cur%4+w;if(n<cur)n+=4;t0.setDate(t0.getDate()+n*7);return t0}
 const VEG=new Set(["cou","tof","pvr","aub","hvt","con","rad","asp","pp","fen","sal","but","poi","car","cel","end","cfl","epi","cho","chr","chi","mac","nav","bet","cha","oig","tom"]);
 const unit=(c,q)=>ING[c][1]=="g"?q/100:q;
@@ -113,10 +114,12 @@ const label=(c,q)=>{const i=ING[c],n=i[0].replace(/ \(poids cuit\)/,""),cu=/poid
 const EMO=["🥣","","🍎",""];
 const pic=m=>m.r?`p${m.r[1]}.jpg`:PDJ.some(x=>x[0]==m.n)?`pdj${PDJ.findIndex(x=>x[0]==m.n)+1}.jpg`:`col${COL.findIndex(x=>x[0]==m.n)+1}.jpg`;
 const img=(m,cls)=>`<img class="${cls}" src="${pic(m)}" alt="" loading="lazy" onerror="this.style.display='none'">`;
+const demain=(w,d)=>({w:d<6?w:(w+1)%4,d:(d+1)%7});
+const twice=(m,w,d,i)=>{if(i!=3||!m.r||joker(demain(w,d).d,1))return"";const on=veille().has(m.r[0]);return`<button class="big ${on?"on":""}" data-veille="${w},${d},${m.r[0]}" aria-pressed="${on}">${on?"✓ Prévu aussi pour demain midi":"♻️ En faire aussi pour demain midi"}</button>`};
 const no=m=>`<button data-hate="${m.r?m.r[0]:esc(m.n)}">👎 Je n'aime pas</button>`;
 function card(w,d,i,today){const m=meal(w,d,i),j=jour();if(!m)return`<div class="card note">${REP[i]} : aucun plat compatible avec tes filtres. Allège-les dans Profil.</div>`;
 if(m.joker)return`<div class="card"><div class="mut">${REP[i]}</div><h3>${m.n}</h3><p class="mut">Ce qui te fait plaisir, une assiette normale.</p><button data-swap="${w},${d},${i}">Choisir un plat à la place</button>${eat(i,today,j)}</div>`;
-const x=mine(m,i);return`<div class="card">${img(m,"dish")}${m.reste?`<div class="mut">♻️ Restes d'hier soir : à réchauffer</div>`:""}<div class="mut">${REP[i]} · ≈ ${kcal(x)} kcal · ${kcal(x,4)} g de protéines${m.r?" · "+m.r[3]+" min":""}</div><h3>${EMO[i]} ${m.n}</h3>${m.r?`<div class="row wrap" style="margin-top:10px"><button class="go" data-recipe="${w},${d},${i}">📖 Recette</button><button class="alt" data-swap="${w},${d},${i}">⇄ Remplacer</button>${no(m)}</div>`:`<div class="mut">${Object.entries(x).map(([c,v])=>label(c,v)).join(", ")}</div><div class="row" style="margin-top:8px">${no(m)}</div>`}${eat(i,today,j)}</div>`}
+const x=mine(m,i);return`<div class="card">${img(m,"dish")}${m.reste?`<div class="mut">♻️ Préparé hier soir</div>`:""}<div class="mut">${REP[i]} · ≈ ${kcal(x)} kcal · ${kcal(x,4)} g de protéines${m.r?" · "+m.r[3]+" min":""}</div><h3>${EMO[i]} ${m.n}</h3>${m.r?`<div class="row wrap" style="margin-top:10px"><button class="go" data-recipe="${w},${d},${i}">📖 Recette</button><button class="alt" data-swap="${w},${d},${i}">⇄ Remplacer</button>${no(m)}</div>${twice(m,w,d,i)}`:`<div class="mut">${Object.entries(x).map(([c,v])=>label(c,v)).join(", ")}</div><div class="row" style="margin-top:8px">${no(m)}</div>`}${eat(i,today,j)}</div>`}
 const eat=(i,today,j)=>today?`<button class="big ${j.m[i]?"on":""}" data-meal="${i}">${j.m[i]?"✓ Mangé":"Je l'ai mangé"}</button>`:"";
 const jour=()=>DB.journal[now()]||{m:[0,0,0,0],w:0};
 const PORT={HA:1,FA:.8,E:.5};
@@ -125,7 +128,7 @@ const PREG="Grossesse dans le foyer : viandes, poissons et œufs bien cuits, cre
 function recipe(w,d,i){const m=meal(w,d,i),r=m.r,o=own(),me=mine(m,i),others=(P().foyer||[]).filter(f=>!(i==1&&f.absent.includes(d)));
 const tot={};const add=(x,k)=>{for(const c in x)tot[c]=(tot[c]||0)+x[c]*k};add(me,1);others.forEach(f=>add(m.q,PORT[f.type]));const nx=extra(w,d,i);if(nx){add(mine(nx.m,1),1);(P().foyer||[]).filter(f=>!f.absent.includes(nx.d)).forEach(f=>add(m.q,PORT[f.type]))}
 const lines=x=>Object.entries(x).map(([c,v])=>`<li>${label(c,ING[c][1]=="g"?Math.round(v/5)*5:ING[c][1]=="pièce"?Math.ceil(v):Math.ceil(v*2)/2)}</li>`).join("");
-return`<button data-close>← Retour</button><h1>${r[2]}</h1>${img(m,"dish")}<div class="mut">${r[3]} min · ta part ≈ ${kcal(me)} kcal</div>
+return`<button data-close>← Retour</button><h1>${r[2]}</h1>${img(m,"dish")}<div class="mut">${r[3]} min · ta part ≈ ${kcal(me)} kcal</div>${twice(m,w,d,i)}
 <div class="card"><h3>Ta part</h3><ul>${lines(me)}</ul></div>${others.length||nx?`<div class="card"><h3>${nx?"Total à cuisiner, avec le déjeuner du lendemain":"Total pour "+(others.length+1)+" personnes"}</h3><ul>${lines(tot)}</ul></div>`:""}${nx?`<div class="card note mut">Mets la part de demain au réfrigérateur dans les 2 heures, dans une boîte fermée, et réchauffe-la bien à cœur.</div>`:""}
 <div class="card"><h3>Préparation</h3><ol>${r[5].map(s=>stepText(s,o)).map(t=>`<li>${t}</li>`).join("")}</ol><p class="mut">Sel, poivre, herbes et épices selon ton goût.</p></div>${no(m)}${pregnant()?`<div class="card note mut">${PREG}</div>`:""}`}
 function chooser(w,d,i){const cur=meal(w,d,i);return`<button data-close>← Retour</button><h1>Remplacer</h1><p class="mut">${J[d]}, ${REP[i].toLowerCase()} : ${cur?.n??""}. Seuls les plats compatibles avec tes allergies, tes goûts et tes appareils sont proposés.</p>
@@ -181,7 +184,7 @@ return`<h1>Salut ${esc(p.prenom)} 👋</h1><div class="mut">${J[d]} ${fr(now())}
 <div class="card"><div class="mut">Séance du jour</div><h3>${s[0]}</h3><div class="mut">${s[1].map(k=>E[k][0]).join(" · ")||"Récupération"}</div>${s[1].length?`<button class="go big" data-start="${d}">${DB.seances[now()]?"✓ Faite, recommencer":"▶ Démarrer"}</button>`:""}</div>
 <h2>Tes repas</h2>${[0,1,2,3].map(i=>card(w,d,i,1)).join("")}`}
 function menus(){const head=`<h1>Menus</h1>${chips("sub",[["menus","Semaine"],["courses","Courses"]],v=>sub==v)}${chips("week",[0,1,2,3].map(i=>[i,"Sem. "+(i+1)]),v=>v==wk,"scroll")}`;
-if(sub=="menus")return head+`<label class="ck"><input type="checkbox" data-restes ${P().restes?"checked":""}><span>♻️ Cuisiner le soir pour le lendemain midi</span></label>`+`<button class="alt big" data-pdf>📄 Exporter la semaine en PDF</button><p class="mut">${esc(msg)}</p>`+chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")+[0,1,2,3].map(i=>card(wk,day,i,day==dow()&&wk==curW())).join("")+(pregnant()?`<div class="card note mut">${PREG}</div>`:"")+`<p class="mut">Calories : ta portion, estimations.</p>`;
+if(sub=="menus")return head+`<p class="mut">♻️ Un dîner se garde ? Touche « En faire aussi pour demain midi ».</p>`+`<button class="alt big" data-pdf>📄 Exporter la semaine en PDF</button><p class="mut">${esc(msg)}</p>`+chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")+[0,1,2,3].map(i=>card(wk,day,i,day==dow()&&wk==curW())).join("")+(pregnant()?`<div class="card note mut">${PREG}</div>`:"")+`<p class="mut">Calories : ta portion, estimations.</p>`;
 return head+chips("span",[[1,"1 semaine"],[2,"2 semaines"]],v=>v==span)+`<p class="mut">Pour ${1+(P().foyer||[]).length} personne(s). Coche ce que tu as déjà.</p><button class="alt big" data-pdfshop>📄 Exporter la liste en PDF</button><button class="go big" data-copy>Copier ce qui reste à acheter</button><p class="mut">${esc(msg)}</p>`+shop(wk).map(([r,l])=>`<div class="card"><h3>${r}</h3>${l.map(([c,n])=>`<label class="ck"><input type="checkbox" data-buy="${wk}x${span}-${c}" ${DB.courses[wk+"x"+span+"-"+c]?"checked":""}><span>${n}</span></label>`).join("")}</div>`).join("")+`<button class="big" data-clear>Tout décocher</button>`}
 function sport(){const s=plan(day),p=P();return`<h1>Sport</h1>${chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")}<div class="card"><h3>${s[0]}</h3><div class="mut">${s[1].length?"Arrête tout exercice qui fait mal.":"Repos : c'est là que le corps progresse."}</div>${s[1].length?`<button class="go big" data-start="${day}">▶ Séance guidée</button>`:""}</div>${s[1].map(k=>`<div class="card">${photo(k)}<h3>${E[k][0]}</h3><div class="mut">${dose(day,k)}${DB.charges[k]?" · dernière charge "+DB.charges[k]+" kg":""}</div></div>`).join("")}
 ${p.sexe=="F"&&p.enceinte?`<div class="card note mut">Grossesse : fais valider toute activité par ta sage-femme ou ton médecin.</div>`:""}<p class="mut">Douleur dans la poitrine ou malaise : arrête-toi et appelle le 15.</p>`}
@@ -203,6 +206,7 @@ ${k.length?`<div class="card">${k.slice(0,20).map(x=>`<div class="row sb" style=
 function profil(){const p=P(),g=goals();const row=(s,l,v)=>`<div class="card"><div class="row sb"><h3>${l}</h3><button data-edit="${s}">Modifier</button></div><div class="mut">${v}</div></div>`;const names=(src,sel)=>src.filter(x=>sel.includes(x[0])).map(x=>x[1]).join(", ");
 return`<h1>Profil</h1>${row(0,"Toi",`${esc(p.prenom)} · ${p.age} ans · ${p.taille} cm · départ ${p.poids} kg · objectif ${p.cible||"–"} kg · ≈ ${g.kc} kcal par jour`)}${row(1,"Foyer",(p.foyer||[]).length?p.foyer.map(f=>esc(f.nom)).join(", "):"Toi seul")}${row(2,"Aliments",[names(ALL,p.allergies),p.deteste.map(c=>ING[c][0].replace(" (poids cuit)","")).join(", ")].filter(Boolean).join(" · ")||"Aucun filtre")}${row(3,"Cuisine",names(APP,p.appareils)||"Aucun appareil")}${row(4,"Sport",(names(MAT,p.materiel)||"Sans matériel")+" · "+p.frequence+" séances par semaine")}
 ${(p.bannis||[]).length?`<div class="card"><h3>Plats refusés</h3>${p.bannis.map((x,n)=>`<div class="row sb" style="margin:6px 0"><span>${esc(x[1])}</span><button data-unhate="${n}">Remettre</button></div>`).join("")}</div>`:""}
+${(p.veille||[]).some(REC)?`<div class="card"><h3>Plats faits aussi pour le lendemain</h3>${p.veille.filter(REC).map(id=>`<div class="row sb" style="margin:6px 0"><span>${REC(id)[2]}</span><button data-unveille="${id}" aria-label="Retirer">✕</button></div>`).join("")}</div>`:""}
 <div class="card"><h3>Sauvegarde</h3><p class="mut">${cloud?"Tes données sont enregistrées en ligne, sur ton compte.":"Tes données restent sur ce téléphone. Exporte-les de temps en temps."}</p><button class="big" data-export>Exporter mes données</button><label class="f"><span>Restaurer une sauvegarde</span><input type="file" id="imp" accept=".json"></label><p class="mut">${esc(msg)}</p></div>
 <p class="mut">Cette appli donne des repères généraux, pas un avis médical. En cas de maladie, de traitement, de grossesse ou d'obésité, fais valider ton programme par un médecin ou un diététicien.</p>`}
 
@@ -255,6 +259,8 @@ else if(d.swap){view={t:"s",a:d.swap.split(",").map(Number)};over();top0()}
 else if("close"in d){view=null;over()}
 else if(d.choose){const[w,dd,i,id]=d.choose.split(",");save("choix",`w${w}d${dd}i${i}`,id||null);view=null;over();draw()}
 else if(d.day!=null){day=+d.day;draw()}else if(d.sub){sub=d.sub;msg="";draw()}else if(d.span){span=+d.span;msg="";draw()}else if(d.week!=null){wk=+d.week;msg="";draw()}
+else if(d.veille){const[w,dd,id]=d.veille.split(","),l=new Set(P().veille||[]);if(l.has(id))l.delete(id);else{l.add(id);const n=demain(+w,+dd);save("choix",`w${n.w}d${n.d}i1`,null)}save("profil","moi",{...P(),veille:[...l]});draw();if(view){const o=$("over"),y=o.scrollTop;over();o.scrollTop=y}}
+else if(d.unveille){save("profil","moi",{...P(),veille:(P().veille||[]).filter(x=>x!=d.unveille)});draw()}
 else if(d.hate){const r=REC(d.hate),n=r?r[2]:d.hate;if(confirm(`Ne plus jamais proposer « ${n} » ?`)){save("profil","moi",{...P(),bannis:[...(P().bannis||[]),[d.hate,n]]});view=null;over();draw()}}
 else if(d.unhate){const l=[...P().bannis];l.splice(+d.unhate,1);save("profil","moi",{...P(),bannis:l});draw()}
 else if("pdfshop"in d){pdfShop(wk).then(()=>{msg="PDF créé ✓ Il est dans tes téléchargements.";draw()},()=>{msg="PDF impossible, réessaie avec une connexion.";draw()})}
@@ -276,7 +282,6 @@ function parse(text){const out={};for(const l of text.split(/\r?\n/)){const m=l.
 
 document.addEventListener("input",ev=>{const t=ev.target,k=t.dataset.f;if(k&&wiz){wiz.p[k]=t.type=="checkbox"?t.checked:k=="frequence"?+t.value:t.value;if(k=="sexe")redo()}});
 document.addEventListener("change",async ev=>{const t=ev.target;if(t.dataset.buy){save("courses",t.dataset.buy,t.checked?1:null)}else if(t.dataset.preg!=null&&wiz){wiz.p.foyer[t.dataset.preg].enceinte=t.checked}
-else if(t.dataset.restes!=null){save("profil","moi",{...P(),restes:t.checked});draw()}
 else if(t.id=="csv"&&t.files[0]){const o=parse(await t.files[0].text()),k=Object.keys(o).sort().slice(-60);k.forEach(x=>save("pesees",x,o[x]));msg=k.length?k.length+" pesée(s) importée(s).":"Aucune pesée reconnue.";draw()}
 else if(t.id=="imp"&&t.files[0]){try{const j=JSON.parse(await t.files[0].text());if(j.app!="coach"||!j.data.profil.moi)throw 0;for(const c in DB)for(const k in j.data[c]||{})save(c,k,j.data[c][k]);msg="Sauvegarde restaurée ✓"}catch(e){msg="Ce fichier n'est pas une sauvegarde valide."}draw()}});
 function local(){cloud=null;for(const c in DB)DB[c]=ls(c);ready=true;draw()}
