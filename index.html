@@ -29,7 +29,7 @@ nav button{flex:1;max-width:120px;padding:6px 0;font-size:12px;border:0;backgrou
 .time{font:700 60px Fr,Georgia,serif;text-align:center;font-variant-numeric:tabular-nums}svg{display:block;max-width:100%}li{margin:8px 0}
 </style></head><body>
 <main id="app"></main><nav id="nav"></nav><div id="over" hidden></div>
-<script src="recettes.js"></script>
+<script src="recettes.js?v=a35b4806"></script>
 <script>
 const E={
 dev:["Développé poitrine",["Dos collé au dossier, poignées à hauteur de poitrine.","Pousse vers l'avant en soufflant.","Reviens lentement sans lâcher la charge."]],
@@ -230,7 +230,8 @@ ${c?`<div class="time" id="t">${mins(pl.d,k)}:00</div><div class="mut" id="cue" 
 function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.25)}catch(e){}navigator.vibrate?.(200)}
 function count(total,onSec){clearInterval(tick);const end=Date.now()+total*1000;const f=()=>{const left=Math.max(0,Math.round((end-Date.now())/1000)),t=$("t");if(t)t.textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");onSec?.(total-left,left);if(!left){clearInterval(tick);beep()}};f();tick=setInterval(f,500)}
 function next(){clearInterval(tick);pl.i++;pl.s=0;pl.kg=null;player();$("over").scrollTop=0}
-function draw(){if(!ready){$("app").innerHTML="<h1>Mon Coach</h1><p class=mut>Chargement…</p>";return}
+function draw(){try{render()}catch(e){console.error(e);$("over").hidden=true;$("app").innerHTML=`<h1>Mon Coach</h1><div class="card note">L'affichage a échoué. Tes données ne sont pas effacées.</div><button class="go big" data-reload>Recharger</button><p class="mut">Si ça continue, envoie une capture de cet écran.<br>${esc(e.message)}</p>`}}
+function render(){if(!ready){$("app").innerHTML="<h1>Mon Coach</h1><p class=mut>Chargement…</p>";return}
 if(!P()){if(!wiz){const p=BLANK(),k=keys("pesees");if(k.length)p.poids=DB.pesees[k[k.length-1]];wiz={n:0,p}}$("app").innerHTML="";$("nav").innerHTML="";return over()}
 if(wk==null)wk=curW();$("app").innerHTML={jour:home,menus,sport,suivi,profil}[tab]();
 $("nav").innerHTML=[["jour","🏠","Accueil"],["menus","🥕","Menus"],["sport","🏋️","Sport"],["suivi","📈","Suivi"],["profil","👤","Profil"]].map(t=>`<button data-go="${t[0]}" style="${tab==t[0]?"color:var(--green);font-weight:700":""}"><span>${t[1]}</span>${t[2]}</button>`).join("")}
@@ -238,6 +239,7 @@ const flip=(a,v)=>{const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)};
 const redo=()=>{const o=$("over"),y=o.scrollTop;over();o.scrollTop=y};
 const top0=()=>{$("over").scrollTop=0};
 document.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const d=b.dataset;
+if("reload"in d)return location.reload();
 if(d.go){tab=d.go;day=dow();msg="";draw();scrollTo(0,0)}
 else if(d.tog){const[k,v]=d.tog.split(":");flip(wiz.p[k],v);redo()}
 else if(d.abs){const[n,v]=d.abs.split(":");flip(wiz.p.foyer[n].absent,+v);redo()}
