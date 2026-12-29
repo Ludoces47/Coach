@@ -62,4 +62,4 @@ const R=[
 const ORDRE=["pbut","colpoi","chili","porcho","omepoi","dincur","saulen","boeuf","soupoi","cabcel","patpou","endjam","dahl","stend","cabtom","couscous","potim","porcar","parpoi","dinpot","lenbet","bolo","nouille","grafl","porchr","cabsem","dinqui","pchbut","porlen","cabpoi","risotto","dinmou","grapoi","porcha"];
 /* petits-déjeuners et collations : nom, quantités */
 const PDJ=[["Skyr, avoine, fruit et amandes",{sky:250,avo:50,fru:1,ama:15}],["Tartines, fromage blanc et fruit",{pain:80,fb:150,fru:1}],["Porridge au lait, fruit et noix",{avo:60,lait:250,fru:1,noix:15}],["Œufs, pain complet et fruit",{oe:3,pain:70,fru:1}],["Œufs et fruits",{oe:3,fru:2}],["Pommes de terre sautées, jambon et fruit",{pdt:200,jam:80,fru:1,hui:.5}]];
-const COL=[["Yaourts et amandes",{yao:2,ama:15}],["Fromage blanc et fruit",{fb:200,fru:1}],["Fruit et noix",{fru:1,noix:25}],["Jambon et carottes",{jam:80,car:120}],["Fruits",{fru:2}]];
+const COL=[["Yaourts et amandes",{yao:2,ama:15}],["Fromage blanc et fruit",{fb:200,fru:1}],["Fruit et noix",{fru:1,noix:25}],["Fruits",{fru:2}]];

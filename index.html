@@ -115,6 +115,18 @@ return`<button data-close>← Retour</button><h1>${r[2]}</h1><img class="dish" s
 <div class="card"><h3>Préparation</h3><ol>${r[5].map(s=>stepText(s,o)).map(t=>`<li>${t}</li>`).join("")}</ol><p class="mut">Sel, poivre, herbes et épices selon ton goût.</p></div>${pregnant()?`<div class="card note mut">${PREG}</div>`:""}`}
 function chooser(w,d,i){const cur=meal(w,d,i);return`<button data-close>← Retour</button><h1>Remplacer</h1><p class="mut">${J[d]}, ${REP[i].toLowerCase()} : ${cur?.n??""}. Seuls les plats compatibles avec tes allergies, tes goûts et tes appareils sont proposés.</p>
 <div class="row wrap"><button data-choose="${w},${d},${i},">↺ Plat d'origine</button><button data-choose="${w},${d},${i},joker">⭐ Joker</button></div>${pool().filter(r=>r!==cur?.r).map(r=>`<button class="pick" data-choose="${w},${d},${i},${r[0]}"><img src="p${r[1]}.jpg" alt="" loading="lazy"><span><b>${r[2]}</b><br><span class="mut">≈ ${kcal(mine({q:r[4]},i))} kcal · ${r[3]} min</span></span></button>`).join("")}`}
+function weekStart(w){const t0=new Date(P().debut+"T12:00"),cur=Math.max(0,Math.floor((new Date(now()+"T12:00")-t0)/6048e5));let n=cur-cur%4+w;if(n<cur)n+=4;t0.setDate(t0.getDate()+n*7);return t0}
+const pdfLib=()=>window.jspdf?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement("script");s.src="jspdf.umd.min.js";s.onload=ok;s.onerror=()=>{s.remove();ko()};document.head.append(s)});
+async function pdf(w){await pdfLib();const doc=new window.jspdf.jsPDF({orientation:"landscape"}),txt=s=>String(s).replace(/œ/g,"oe").replace(/Œ/g,"Oe").replace(/[^\x20-\xFF]/g,"").trim(),start=weekStart(w),end=new Date(start);end.setDate(end.getDate()+6);
+const green=[47,93,58],x0=8,dw=25,cw=(281-dw)/4,hh=9,rh=23,y0=24;
+doc.setTextColor(...green).setFont("times","bold").setFontSize(18).text(txt(`Menus du ${fr(iso(start))} au ${fr(iso(end))}`),x0,14);
+doc.setFont("helvetica","normal").setFontSize(10).setTextColor(100).text(txt(`${P().prenom?P().prenom+" - ":""}semaine ${w+1} - calories pour ta part (estimations)`),x0,20);
+doc.setFillColor(...green).rect(x0,y0,281,hh,"F");doc.setTextColor(255).setFont("helvetica","bold");REP.forEach((r,i)=>doc.text(txt(r),x0+dw+i*cw+2,y0+6));
+for(let d=0;d<7;d++){const y=y0+hh+d*rh,day=new Date(start);day.setDate(day.getDate()+d);if(d%2)doc.setFillColor(241,234,219).rect(x0,y,281,rh,"F");
+doc.setTextColor(...green).setFont("helvetica","bold").setFontSize(11).text(J[d]+" "+fr(iso(day)).slice(0,5),x0+2,y+7);
+for(let i=0;i<4;i++){const m=meal(w,d,i),x=x0+dw+i*cw+2;doc.setTextColor(34).setFont("helvetica","normal").setFontSize(10);const lines=doc.splitTextToSize(txt(m?m.n:"-"),cw-4).slice(0,3);doc.text(lines,x,y+6);if(m&&!m.joker)doc.setTextColor(110).setFontSize(8.5).text(`${kcal(mine(m,i))} kcal`,x,y+rh-3)}
+doc.setDrawColor(215).line(x0,y+rh,x0+281,y+rh)}
+doc.save(`menus-${iso(start)}.pdf`)}
 function shop(w){const t={},add=(x,k)=>{for(const c in x)t[c]=(t[c]||0)+x[c]*k},f=P().foyer||[];
 for(let n=0;n<span;n++)for(let d=0;d<7;d++)for(let i=0;i<4;i++){const m=meal((w+n)%4,d,i);if(!m||m.joker)continue;add(mine(m,i),1);f.forEach(x=>{if(!(i==1&&x.absent.includes(d)))add(m.q,PORT[x.type])})}
 const g={};for(const c in t){const[n,u,r,,,,k]=ING[c];let v=t[c]*(k||1);v=u=="g"?Math.ceil(v/50)*50:Math.ceil(v);(g[r]=g[r]||[]).push([c,n.replace(" (poids cuit)"," (sec)")+" : "+(u=="g"?v>=1000?String(v/1000).replace(".",",")+" kg":v+" g":u=="pièce"?v:v+" c. à soupe")])}return Object.entries(g)}
@@ -147,7 +159,7 @@ return`<h1>Salut ${esc(p.prenom)} 👋</h1><div class="mut">${J[d]} ${fr(now())}
 <h2>Tes repas</h2>${[0,1,2,3].map(i=>card(w,d,i,1)).join("")}`}
 function menus(){const head=`<h1>Menus</h1>${chips("sub",[["menus","Semaine"],["courses","Courses"]],v=>sub==v)}${chips("week",[0,1,2,3].map(i=>[i,"Sem. "+(i+1)]),v=>v==wk,"scroll")}`;
 const season=winter()?"":`<div class="card note mut">Ces recettes sont des plats d'automne et d'hiver. Les menus de printemps et d'été ne sont pas encore inclus.</div>`;
-if(sub=="menus")return head+season+chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")+[0,1,2,3].map(i=>card(wk,day,i,day==dow()&&wk==curW())).join("")+(pregnant()?`<div class="card note mut">${PREG}</div>`:"")+`<p class="mut">Calories : ta portion, estimations.</p>`;
+if(sub=="menus")return head+season+`<button class="alt big" data-pdf>📄 Exporter la semaine en PDF</button><p class="mut">${esc(msg)}</p>`+chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")+[0,1,2,3].map(i=>card(wk,day,i,day==dow()&&wk==curW())).join("")+(pregnant()?`<div class="card note mut">${PREG}</div>`:"")+`<p class="mut">Calories : ta portion, estimations.</p>`;
 return head+chips("span",[[1,"1 semaine"],[2,"2 semaines"]],v=>v==span)+`<p class="mut">Pour ${1+(P().foyer||[]).length} personne(s). Coche ce que tu as déjà.</p><button class="go big" data-copy>Copier ce qui reste à acheter</button><p class="mut">${esc(msg)}</p>`+shop(wk).map(([r,l])=>`<div class="card"><h3>${r}</h3>${l.map(([c,n])=>`<label class="ck"><input type="checkbox" data-buy="${wk}x${span}-${c}" ${DB.courses[wk+"x"+span+"-"+c]?"checked":""}><span>${n}</span></label>`).join("")}</div>`).join("")+`<button class="big" data-clear>Tout décocher</button>`}
 function sport(){const s=plan(day),p=P();return`<h1>Sport</h1>${chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")}<div class="card"><h3>${s[0]}</h3><div class="mut">${s[1].length?"Arrête tout exercice qui fait mal.":"Repos : c'est là que le corps progresse."}</div>${s[1].length?`<button class="go big" data-start="${day}">▶ Séance guidée</button>`:""}</div>${s[1].map(k=>`<div class="card">${photo(k)}<h3>${E[k][0]}</h3><div class="mut">${dose(day,k)}${DB.charges[k]?" · dernière charge "+DB.charges[k]+" kg":""}</div></div>`).join("")}
 ${p.sexe=="F"&&p.enceinte?`<div class="card note mut">Grossesse : fais valider toute activité par ta sage-femme ou ton médecin.</div>`:""}<p class="mut">Douleur dans la poitrine ou malaise : arrête-toi et appelle le 15.</p>`}
@@ -218,6 +230,7 @@ else if(d.swap){view={t:"s",a:d.swap.split(",").map(Number)};over();top0()}
 else if("close"in d){view=null;over()}
 else if(d.choose){const[w,dd,i,id]=d.choose.split(",");save("choix",`w${w}d${dd}i${i}`,id||null);view=null;over();draw()}
 else if(d.day!=null){day=+d.day;draw()}else if(d.sub){sub=d.sub;msg="";draw()}else if(d.span){span=+d.span;msg="";draw()}else if(d.week!=null){wk=+d.week;msg="";draw()}
+else if("pdf"in d){pdf(wk).then(()=>{msg="PDF créé ✓ Il est dans tes téléchargements.";draw()},()=>{msg="PDF impossible, réessaie avec une connexion.";draw()})}
 else if("copy"in d){const t=shop(wk).map(([r,l])=>[r,l.filter(([c])=>!DB.courses[wk+"x"+span+"-"+c])]).filter(x=>x[1].length).map(([r,l])=>r+"\n"+l.map(x=>"- "+x[1]).join("\n")).join("\n\n");const ok=m=>{msg=m;draw()};navigator.clipboard.writeText(t).then(()=>ok("Liste copiée ✓"),()=>ok("Copie impossible ici."))}
 else if(d.meal!=null){const j=jour(),m=[...j.m];m[+d.meal]=m[+d.meal]?0:1;save("journal",now(),{m,w:j.w});draw()}
 else if(d.water){const j=jour();save("journal",now(),{m:j.m,w:Math.max(0,j.w+ +d.water)});draw()}
