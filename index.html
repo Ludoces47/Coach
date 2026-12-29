@@ -48,7 +48,7 @@ tap:["Marche sur tapis",["Démarre lentement.","Marche sans courir.","Attache la
 const J=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"],REP=["Petit-déjeuner","Déjeuner","Collation","Dîner"],PART=[.23,.33,.11,.33];
 const APP=[["fo","Four"],["mo","Micro-ondes"],["pl","Plaques"],["af","Air fryer"],["mc","Multicuiseur"],["rc","Robot cuiseur"],["cv","Cuit-vapeur"],["mj","Mijoteuse"],["mp","Mixeur plongeant"],["bl","Blender"],["gp","Grille-pain"],["pc","Plancha"]];
 const ALL=[["gluten","Gluten"],["lait","Lait"],["oeuf","Œuf"],["poisson","Poisson"],["crustaces","Crustacés"],["noix","Fruits à coque"],["celeri","Céleri"],["porc","Sans porc"]];
-const NOPE=["st","bh","por","jam","din","pou","sau","cab","col","cre","len","cor","pch","hr","sem","qui","riz","but","poi","car","cel","end","cfl","epi","cho","chr","chi","mac","nav","bet","cha","oig","pd","fet","sky"];
+const NOPE=["cou","tof","pvr","aub","hvt","con","rad","asp","pp","fen","moz","st","bh","por","jam","din","pou","sau","cab","col","cre","thon","len","cor","pch","hr","sem","qui","riz","but","poi","car","cel","end","cfl","epi","cho","chr","chi","mac","nav","bet","cha","oig","pd","fet","sky"];
 const MAT=[["elliptique","Vélo elliptique"],["tapis","Tapis de marche"],["muscu","Appareil de musculation"]];
 const MAL=[["genoux","Genoux"],["dos","Dos"],["epaules","Épaules"]];
 Object.assign(E,{
@@ -83,50 +83,74 @@ const own=()=>new Set(P().appareils);
 const stepText=(s,o)=>{if(typeof s=="string")return s;const f=s.find(x=>Array.isArray(x)&&o.has(x[0]));return f?f[1]:s.find(x=>typeof x=="string")};
 const doable=(r,o=own())=>r[5].every(s=>stepText(s,o));
 const REC=id=>R.find(r=>r[0]==id);
-const pool=()=>{const b=banned(),o=own();return ORDRE.map(REC).filter(r=>okFood(r[4],b)&&doable(r,o))};
-const list=(src)=>{const b=banned(),l=src.filter(x=>okFood(x[1],b));return l};
+const inS=(r,m)=>{const[a,b]=r[6];return a<=b?m>=a&&m<=b:m>=a||m<=b};
+const monthOf=w=>{const d=weekStart(w);d.setDate(d.getDate()+3);return d.getMonth()+1};
+const season=w=>{const b=banned(),o=own(),m=monthOf(w);return ORDRE.map(REC).filter(r=>inS(r,m)&&okFood(r[4],b)&&doable(r,o))};
+const hated=()=>new Set((P().bannis||[]).map(x=>x[0]));
+const pool=(w=curW())=>{const h=hated();return season(w).filter(r=>!h.has(r[0]))};
+const list=(src)=>{const b=banned(),h=hated();return src.filter(x=>okFood(x[1],b)&&!h.has(x[0]))};
 const curW=()=>Math.max(0,Math.floor((Date.parse(now())-Date.parse(P().debut))/6048e5))%4;
 const joker=(d,i)=>P().joker&&d==6&&i==1;
+const JOK={n:"Repas joker ⭐",joker:true,q:{}};
+const asMeal=r=>({r,n:r[2],q:r[4]});
+/* plat prévu au créneau n ; un plat refusé est remplacé sans décaler le reste du mois */
+function planned(w,n){const l=season(w),h=hated();if(!l.length)return null;const r=l[n%l.length];if(!h.has(r[0]))return asMeal(r);const f=l.filter(x=>!h.has(x[0]));return f.length?asMeal(f[(n*5+11)%f.length]):null}
 function meal(w,d,i){if(i==0){const all=list(PDJ);if(!all.length)return null;const pref=d<5?[0,1,2]:[3,2,0];const good=pref.map(k=>PDJ[k]).filter(x=>all.includes(x));const l=good.length?good:all;return{n:l[d%l.length][0],q:l[d%l.length][1]}}
 if(i==2){const l=list(COL);return l.length?{n:l[(d+w)%l.length][0],q:l[(d+w)%l.length][1]}:null}
-const c=DB.choix[`w${w}d${d}i${i}`];if(c=="joker"||(!c&&joker(d,i)))return{n:"Repas joker ⭐",joker:true,q:{}};
-const l=pool();if(c){const r=REC(c);if(r&&l.includes(r))return{r,n:r[2],q:r[4]}}
-if(!l.length)return null;const slot=(w*7+d)*2+(i==3?1:0);const r=l[slot%l.length];return{r,n:r[2],q:r[4]}}
-const VEG=new Set(["but","poi","car","cel","end","cfl","epi","cho","chr","chi","mac","nav","bet","cha","oig","tom"]);
+const c=DB.choix[`w${w}d${d}i${i}`];if(c=="joker"||(!c&&joker(d,i)))return JOK;
+if(c){const r=REC(c);if(r&&pool(w).includes(r))return asMeal(r)}
+if(P().restes){if(i==3)return planned(w,w*7+d);const prev=meal(d?w:(w+3)%4,(d+6)%7,3);if(prev&&prev.r&&pool(w).includes(prev.r))return{...prev,reste:true};return planned(w,w*7+d+9)}
+return planned(w,(w*7+d)*2+(i==3?1:0))}
+/* avec les restes : repas du lendemain midi préparé en même temps que ce dîner */
+function extra(w,d,i){if(!P().restes||i!=3)return null;const w2=d<6?w:(w+1)%4,d2=(d+1)%7,n=meal(w2,d2,1);return n&&n.reste&&n.r===meal(w,d,3).r?{w:w2,d:d2,m:n}:null}
+function weekStart(w){const t0=new Date(P().debut+"T12:00"),cur=Math.max(0,Math.floor((new Date(now()+"T12:00")-t0)/6048e5));let n=cur-cur%4+w;if(n<cur)n+=4;t0.setDate(t0.getDate()+n*7);return t0}
+const VEG=new Set(["cou","tof","pvr","aub","hvt","con","rad","asp","pp","fen","sal","but","poi","car","cel","end","cfl","epi","cho","chr","chi","mac","nav","bet","cha","oig","tom"]);
 const unit=(c,q)=>ING[c][1]=="g"?q/100:q;
 const kcal=(o,k=3)=>Math.round(Object.entries(o).reduce((a,[c,q])=>a+ING[c][k]*unit(c,q),0));
 function scaled(o,f){const out={};for(const c in o){const u=ING[c][1],x=VEG.has(c)?o[c]:o[c]*f;out[c]=u=="g"?Math.max(5,Math.round(x/5)*5):u=="pièce"?Math.max(1,Math.round(x)):Math.max(.5,Math.round(x*2)/2)}return out}
 function mine(m,i){const veg=Object.fromEntries(Object.entries(m.q).filter(([c])=>VEG.has(c))),vk=kcal(veg),base=kcal(m.q);const f=Math.max(.6,Math.min(1.7,(goals().kc*PART[i]-vk)/Math.max(1,base-vk)));return scaled(m.q,f)}
 const label=(c,q)=>{const i=ING[c],n=i[0].replace(/ \(poids cuit\)/,""),cu=/poids cuit/.test(i[0])?" (cuit)":"";return i[1]=="g"?`${q} g de ${n.toLowerCase()}${cu}`.replace(/de ([aeéèiouœ])/i,"d'$1"):i[1]=="pièce"?`${q} ${q>1?{oe:"œufs",yao:"yaourts nature",fru:"fruits de saison"}[c]:n.toLowerCase()}`:`${q} c. à soupe d'huile d'olive`};
 const EMO=["🥣","","🍎",""];
+const pic=m=>m.r?`p${m.r[1]}.jpg`:PDJ.some(x=>x[0]==m.n)?`pdj${PDJ.findIndex(x=>x[0]==m.n)+1}.jpg`:`col${COL.findIndex(x=>x[0]==m.n)+1}.jpg`;
+const img=(m,cls)=>`<img class="${cls}" src="${pic(m)}" alt="" loading="lazy" onerror="this.style.display='none'">`;
+const no=m=>`<button data-hate="${m.r?m.r[0]:esc(m.n)}">👎 Je n'aime pas</button>`;
 function card(w,d,i,today){const m=meal(w,d,i),j=jour();if(!m)return`<div class="card note">${REP[i]} : aucun plat compatible avec tes filtres. Allège-les dans Profil.</div>`;
 if(m.joker)return`<div class="card"><div class="mut">${REP[i]}</div><h3>${m.n}</h3><p class="mut">Ce qui te fait plaisir, une assiette normale.</p><button data-swap="${w},${d},${i}">Choisir un plat à la place</button>${eat(i,today,j)}</div>`;
-const x=mine(m,i);return`<div class="card">${m.r?`<img class="dish" src="p${m.r[1]}.jpg" alt="">`:""}<div class="mut">${REP[i]} · ≈ ${kcal(x)} kcal · ${kcal(x,4)} g de protéines${m.r?" · "+m.r[3]+" min":""}</div><h3>${EMO[i]} ${m.n}</h3>${m.r?`<div class="row wrap" style="margin-top:10px"><button class="go" data-recipe="${w},${d},${i}">📖 Recette</button><button class="alt" data-swap="${w},${d},${i}">⇄ Remplacer</button></div>`:`<div class="mut">${Object.entries(x).map(([c,v])=>label(c,v)).join(", ")}</div>`}${eat(i,today,j)}</div>`}
+const x=mine(m,i);return`<div class="card">${img(m,"dish")}${m.reste?`<div class="mut">♻️ Restes d'hier soir : à réchauffer</div>`:""}<div class="mut">${REP[i]} · ≈ ${kcal(x)} kcal · ${kcal(x,4)} g de protéines${m.r?" · "+m.r[3]+" min":""}</div><h3>${EMO[i]} ${m.n}</h3>${m.r?`<div class="row wrap" style="margin-top:10px"><button class="go" data-recipe="${w},${d},${i}">📖 Recette</button><button class="alt" data-swap="${w},${d},${i}">⇄ Remplacer</button>${no(m)}</div>`:`<div class="mut">${Object.entries(x).map(([c,v])=>label(c,v)).join(", ")}</div><div class="row" style="margin-top:8px">${no(m)}</div>`}${eat(i,today,j)}</div>`}
 const eat=(i,today,j)=>today?`<button class="big ${j.m[i]?"on":""}" data-meal="${i}">${j.m[i]?"✓ Mangé":"Je l'ai mangé"}</button>`:"";
 const jour=()=>DB.journal[now()]||{m:[0,0,0,0],w:0};
 const PORT={HA:1,FA:.8,E:.5};
 const pregnant=()=>(P().sexe=="F"&&P().enceinte)||(P().foyer||[]).some(m=>m.enceinte);
 const PREG="Grossesse dans le foyer : viandes, poissons et œufs bien cuits, crevettes achetées crues et bien cuites, fromages pasteurisés sans croûte, fruits et légumes bien lavés, thon limité, jambon à valider avec la sage-femme (ou cuit).";
 function recipe(w,d,i){const m=meal(w,d,i),r=m.r,o=own(),me=mine(m,i),others=(P().foyer||[]).filter(f=>!(i==1&&f.absent.includes(d)));
-const tot={};const add=(x,k)=>{for(const c in x)tot[c]=(tot[c]||0)+x[c]*k};add(me,1);others.forEach(f=>add(m.q,PORT[f.type]));
+const tot={};const add=(x,k)=>{for(const c in x)tot[c]=(tot[c]||0)+x[c]*k};add(me,1);others.forEach(f=>add(m.q,PORT[f.type]));const nx=extra(w,d,i);if(nx){add(mine(nx.m,1),1);(P().foyer||[]).filter(f=>!f.absent.includes(nx.d)).forEach(f=>add(m.q,PORT[f.type]))}
 const lines=x=>Object.entries(x).map(([c,v])=>`<li>${label(c,ING[c][1]=="g"?Math.round(v/5)*5:ING[c][1]=="pièce"?Math.ceil(v):Math.ceil(v*2)/2)}</li>`).join("");
-return`<button data-close>← Retour</button><h1>${r[2]}</h1><img class="dish" src="p${r[1]}.jpg" alt=""><div class="mut">${r[3]} min · ta part ≈ ${kcal(me)} kcal</div>
-<div class="card"><h3>Ta part</h3><ul>${lines(me)}</ul></div>${others.length?`<div class="card"><h3>Total pour ${others.length+1} personnes</h3><ul>${lines(tot)}</ul></div>`:""}
-<div class="card"><h3>Préparation</h3><ol>${r[5].map(s=>stepText(s,o)).map(t=>`<li>${t}</li>`).join("")}</ol><p class="mut">Sel, poivre, herbes et épices selon ton goût.</p></div>${pregnant()?`<div class="card note mut">${PREG}</div>`:""}`}
+return`<button data-close>← Retour</button><h1>${r[2]}</h1>${img(m,"dish")}<div class="mut">${r[3]} min · ta part ≈ ${kcal(me)} kcal</div>
+<div class="card"><h3>Ta part</h3><ul>${lines(me)}</ul></div>${others.length||nx?`<div class="card"><h3>${nx?"Total à cuisiner, avec le déjeuner du lendemain":"Total pour "+(others.length+1)+" personnes"}</h3><ul>${lines(tot)}</ul></div>`:""}${nx?`<div class="card note mut">Mets la part de demain au réfrigérateur dans les 2 heures, dans une boîte fermée, et réchauffe-la bien à cœur.</div>`:""}
+<div class="card"><h3>Préparation</h3><ol>${r[5].map(s=>stepText(s,o)).map(t=>`<li>${t}</li>`).join("")}</ol><p class="mut">Sel, poivre, herbes et épices selon ton goût.</p></div>${no(m)}${pregnant()?`<div class="card note mut">${PREG}</div>`:""}`}
 function chooser(w,d,i){const cur=meal(w,d,i);return`<button data-close>← Retour</button><h1>Remplacer</h1><p class="mut">${J[d]}, ${REP[i].toLowerCase()} : ${cur?.n??""}. Seuls les plats compatibles avec tes allergies, tes goûts et tes appareils sont proposés.</p>
-<div class="row wrap"><button data-choose="${w},${d},${i},">↺ Plat d'origine</button><button data-choose="${w},${d},${i},joker">⭐ Joker</button></div>${pool().filter(r=>r!==cur?.r).map(r=>`<button class="pick" data-choose="${w},${d},${i},${r[0]}"><img src="p${r[1]}.jpg" alt="" loading="lazy"><span><b>${r[2]}</b><br><span class="mut">≈ ${kcal(mine({q:r[4]},i))} kcal · ${r[3]} min</span></span></button>`).join("")}`}
+<div class="row wrap"><button data-choose="${w},${d},${i},">↺ Plat d'origine</button><button data-choose="${w},${d},${i},joker">⭐ Joker</button></div>${pool(w).filter(r=>r!==cur?.r).map(r=>`<button class="pick" data-choose="${w},${d},${i},${r[0]}">${img({r},"")}<span><b>${r[2]}</b><br><span class="mut">≈ ${kcal(mine({q:r[4]},i))} kcal · ${r[3]} min</span></span></button>`).join("")}`}
 function weekStart(w){const t0=new Date(P().debut+"T12:00"),cur=Math.max(0,Math.floor((new Date(now()+"T12:00")-t0)/6048e5));let n=cur-cur%4+w;if(n<cur)n+=4;t0.setDate(t0.getDate()+n*7);return t0}
 const pdfLib=()=>window.jspdf?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement("script");s.src="jspdf.umd.min.js";s.onload=ok;s.onerror=()=>{s.remove();ko()};document.head.append(s)});
-async function pdf(w){await pdfLib();const doc=new window.jspdf.jsPDF({orientation:"landscape"}),txt=s=>String(s).replace(/œ/g,"oe").replace(/Œ/g,"Oe").replace(/[^\x20-\xFF]/g,"").trim(),start=weekStart(w),end=new Date(start);end.setDate(end.getDate()+6);
-const green=[47,93,58],x0=8,dw=25,cw=(281-dw)/4,hh=9,rh=23,y0=24;
-doc.setTextColor(...green).setFont("times","bold").setFontSize(18).text(txt(`Menus du ${fr(iso(start))} au ${fr(iso(end))}`),x0,14);
-doc.setFont("helvetica","normal").setFontSize(10).setTextColor(100).text(txt(`${P().prenom?P().prenom+" - ":""}semaine ${w+1} - calories pour ta part (estimations)`),x0,20);
-doc.setFillColor(...green).rect(x0,y0,281,hh,"F");doc.setTextColor(255).setFont("helvetica","bold");REP.forEach((r,i)=>doc.text(txt(r),x0+dw+i*cw+2,y0+6));
+const clean=s=>String(s).replace(/œ/g,"oe").replace(/Œ/g,"Oe").replace(/[^\x20-\xFF]/g,"").trim(),GREEN=[47,93,58];
+const photoData=src=>new Promise(ok=>{const im=new Image;im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=300;const s=Math.min(im.width,im.height);c.getContext("2d").drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,300,300);ok(c.toDataURL("image/jpeg",.8))};im.onerror=()=>ok(null);im.src=src});
+async function pdf(w){await pdfLib();const doc=new window.jspdf.jsPDF({orientation:"landscape",compress:true}),start=weekStart(w),end=new Date(start);end.setDate(end.getDate()+6);
+const x0=8,dw=21,cw=(281-dw)/4,hh=8,rh=24,y0=23;
+doc.setTextColor(...GREEN).setFont("times","bold").setFontSize(18).text(clean(`Menus du ${fr(iso(start))} au ${fr(iso(end))}`),x0,13);
+doc.setFont("helvetica","normal").setFontSize(10).setTextColor(100).text(clean(`${P().prenom?P().prenom+" - ":""}semaine ${w+1} - calories pour ta part (estimations)`),x0,19);
+doc.setFillColor(...GREEN).rect(x0,y0,281,hh,"F");doc.setTextColor(255).setFont("helvetica","bold");REP.forEach((r,i)=>doc.text(clean(r),x0+dw+i*cw+2,y0+5.5));
 for(let d=0;d<7;d++){const y=y0+hh+d*rh,day=new Date(start);day.setDate(day.getDate()+d);if(d%2)doc.setFillColor(241,234,219).rect(x0,y,281,rh,"F");
-doc.setTextColor(...green).setFont("helvetica","bold").setFontSize(11).text(J[d]+" "+fr(iso(day)).slice(0,5),x0+2,y+7);
-for(let i=0;i<4;i++){const m=meal(w,d,i),x=x0+dw+i*cw+2;doc.setTextColor(34).setFont("helvetica","normal").setFontSize(10);const lines=doc.splitTextToSize(txt(m?m.n:"-"),cw-4).slice(0,3);doc.text(lines,x,y+6);if(m&&!m.joker)doc.setTextColor(110).setFontSize(8.5).text(`${kcal(mine(m,i))} kcal`,x,y+rh-3)}
+doc.setTextColor(...GREEN).setFont("helvetica","bold").setFontSize(11).text(J[d],x0+2,y+10).text(fr(iso(day)).slice(0,5),x0+2,y+15);
+for(let i=0;i<4;i++){const m=meal(w,d,i),x=x0+dw+i*cw+1;const data=m&&!m.joker?await photoData(pic(m)):null;if(data)doc.addImage(data,"JPEG",x,y+2,20,20,pic(m),"FAST");const tx=data?x+22:x+1,tw=data?cw-24:cw-3;
+doc.setTextColor(34).setFont("helvetica","normal").setFontSize(9);doc.text(doc.splitTextToSize(clean(m?(m.reste?"Restes : ":"")+m.n:"-"),tw).slice(0,4),tx,y+6);if(m&&!m.joker)doc.setTextColor(110).setFontSize(8).text(`${kcal(mine(m,i))} kcal`,tx,y+rh-3)}
 doc.setDrawColor(215).line(x0,y+rh,x0+281,y+rh)}
 doc.save(`menus-${iso(start)}.pdf`)}
+async function pdfShop(w){await pdfLib();const doc=new window.jspdf.jsPDF({compress:true}),start=weekStart(w);let col=0,y=28;
+doc.setTextColor(...GREEN).setFont("times","bold").setFontSize(18).text(clean(`Courses à partir du ${fr(iso(start))} (${span} semaine${span>1?"s":""})`),12,16);
+const room=h=>{if(y+h>285){if(col){doc.addPage();col=0;y=16}else{col=1;y=28}}};
+shop(w).forEach(([r,l])=>{const todo=l.filter(([c])=>!DB.courses[w+"x"+span+"-"+c]);if(!todo.length)return;room(14);doc.setTextColor(...GREEN).setFont("helvetica","bold").setFontSize(12).text(clean(r),12+col*98,y);y+=7;
+todo.forEach(([,n])=>{const t=doc.setFont("helvetica","normal").setFontSize(10.5).splitTextToSize(clean(n),82);room(t.length*5+2);const x=12+col*98;doc.setDrawColor(120).rect(x,y-3.2,3.5,3.5);doc.setTextColor(34).text(t,x+6,y);y+=t.length*5+1.5});y+=4});
+doc.save(`courses-${iso(start)}.pdf`)}
 function shop(w){const t={},add=(x,k)=>{for(const c in x)t[c]=(t[c]||0)+x[c]*k},f=P().foyer||[];
 for(let n=0;n<span;n++)for(let d=0;d<7;d++)for(let i=0;i<4;i++){const m=meal((w+n)%4,d,i);if(!m||m.joker)continue;add(mine(m,i),1);f.forEach(x=>{if(!(i==1&&x.absent.includes(d)))add(m.q,PORT[x.type])})}
 const g={};for(const c in t){const[n,u,r,,,,k]=ING[c];let v=t[c]*(k||1);v=u=="g"?Math.ceil(v/50)*50:Math.ceil(v);(g[r]=g[r]||[]).push([c,n.replace(" (poids cuit)"," (sec)")+" : "+(u=="g"?v>=1000?String(v/1000).replace(".",",")+" kg":v+" g":u=="pièce"?v:v+" c. à soupe")])}return Object.entries(g)}
@@ -150,7 +174,6 @@ function streak(){let n=0,d=new Date(),gap=0;for(let i=0;i<120;i++){if(DB.seance
 
 /* ---------- écrans ---------- */
 const chips=(attr,items,sel,cls="")=>`<div class="chips ${cls}">${items.map(([v,l])=>`<button data-${attr}="${v}" class="${sel(v)?"on":""}">${l}</button>`).join("")}</div>`;
-const winter=()=>{const m=new Date().getMonth();return m<3||m>8};
 function home(){const p=P(),g=goals(),j=jour(),d=dow(),w=curW();let kc=0,pr=0;j.m.forEach((v,i)=>{if(v){const m=meal(w,d,i);if(m&&!m.joker){const x=mine(m,i);kc+=kcal(x);pr+=kcal(x,4)}}});const s=plan(d);
 return`<h1>Salut ${esc(p.prenom)} 👋</h1><div class="mut">${J[d]} ${fr(now())}${p.debut>now()?" · le programme démarre le "+fr(p.debut):""}</div>
 <div class="row" style="margin-top:12px"><div class="stat"><b>${kc}</b><span class="mut">/ ${g.kc} kcal</span></div><div class="stat"><b>${pr} g</b><span class="mut">/ ${g.prot} g prot.</span></div><div class="stat"><b>${nf(j.w/4)} L</b><span class="mut">eau / 2 L</span></div></div>
@@ -158,9 +181,8 @@ return`<h1>Salut ${esc(p.prenom)} 👋</h1><div class="mut">${J[d]} ${fr(now())}
 <div class="card"><div class="mut">Séance du jour</div><h3>${s[0]}</h3><div class="mut">${s[1].map(k=>E[k][0]).join(" · ")||"Récupération"}</div>${s[1].length?`<button class="go big" data-start="${d}">${DB.seances[now()]?"✓ Faite, recommencer":"▶ Démarrer"}</button>`:""}</div>
 <h2>Tes repas</h2>${[0,1,2,3].map(i=>card(w,d,i,1)).join("")}`}
 function menus(){const head=`<h1>Menus</h1>${chips("sub",[["menus","Semaine"],["courses","Courses"]],v=>sub==v)}${chips("week",[0,1,2,3].map(i=>[i,"Sem. "+(i+1)]),v=>v==wk,"scroll")}`;
-const season=winter()?"":`<div class="card note mut">Ces recettes sont des plats d'automne et d'hiver. Les menus de printemps et d'été ne sont pas encore inclus.</div>`;
-if(sub=="menus")return head+season+`<button class="alt big" data-pdf>📄 Exporter la semaine en PDF</button><p class="mut">${esc(msg)}</p>`+chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")+[0,1,2,3].map(i=>card(wk,day,i,day==dow()&&wk==curW())).join("")+(pregnant()?`<div class="card note mut">${PREG}</div>`:"")+`<p class="mut">Calories : ta portion, estimations.</p>`;
-return head+chips("span",[[1,"1 semaine"],[2,"2 semaines"]],v=>v==span)+`<p class="mut">Pour ${1+(P().foyer||[]).length} personne(s). Coche ce que tu as déjà.</p><button class="go big" data-copy>Copier ce qui reste à acheter</button><p class="mut">${esc(msg)}</p>`+shop(wk).map(([r,l])=>`<div class="card"><h3>${r}</h3>${l.map(([c,n])=>`<label class="ck"><input type="checkbox" data-buy="${wk}x${span}-${c}" ${DB.courses[wk+"x"+span+"-"+c]?"checked":""}><span>${n}</span></label>`).join("")}</div>`).join("")+`<button class="big" data-clear>Tout décocher</button>`}
+if(sub=="menus")return head+`<label class="ck"><input type="checkbox" data-restes ${P().restes?"checked":""}><span>♻️ Cuisiner le soir pour le lendemain midi</span></label>`+`<button class="alt big" data-pdf>📄 Exporter la semaine en PDF</button><p class="mut">${esc(msg)}</p>`+chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")+[0,1,2,3].map(i=>card(wk,day,i,day==dow()&&wk==curW())).join("")+(pregnant()?`<div class="card note mut">${PREG}</div>`:"")+`<p class="mut">Calories : ta portion, estimations.</p>`;
+return head+chips("span",[[1,"1 semaine"],[2,"2 semaines"]],v=>v==span)+`<p class="mut">Pour ${1+(P().foyer||[]).length} personne(s). Coche ce que tu as déjà.</p><button class="alt big" data-pdfshop>📄 Exporter la liste en PDF</button><button class="go big" data-copy>Copier ce qui reste à acheter</button><p class="mut">${esc(msg)}</p>`+shop(wk).map(([r,l])=>`<div class="card"><h3>${r}</h3>${l.map(([c,n])=>`<label class="ck"><input type="checkbox" data-buy="${wk}x${span}-${c}" ${DB.courses[wk+"x"+span+"-"+c]?"checked":""}><span>${n}</span></label>`).join("")}</div>`).join("")+`<button class="big" data-clear>Tout décocher</button>`}
 function sport(){const s=plan(day),p=P();return`<h1>Sport</h1>${chips("day",J.map((n,i)=>[i,n]),v=>v==day,"scroll")}<div class="card"><h3>${s[0]}</h3><div class="mut">${s[1].length?"Arrête tout exercice qui fait mal.":"Repos : c'est là que le corps progresse."}</div>${s[1].length?`<button class="go big" data-start="${day}">▶ Séance guidée</button>`:""}</div>${s[1].map(k=>`<div class="card">${photo(k)}<h3>${E[k][0]}</h3><div class="mut">${dose(day,k)}${DB.charges[k]?" · dernière charge "+DB.charges[k]+" kg":""}</div></div>`).join("")}
 ${p.sexe=="F"&&p.enceinte?`<div class="card note mut">Grossesse : fais valider toute activité par ta sage-femme ou ton médecin.</div>`:""}<p class="mut">Douleur dans la poitrine ou malaise : arrête-toi et appelle le 15.</p>`}
 function trend(){let t=null;return keys("pesees").map(k=>{const v=+DB.pesees[k];t=t==null?v:t+(v-t)*.35;return[k,v,t]})}
@@ -180,6 +202,7 @@ ${start>g.goal?`<div class="card"><div class="row sb"><h3>Objectif ${nf(g.goal)}
 ${k.length?`<div class="card">${k.slice(0,20).map(x=>`<div class="row sb" style="margin:6px 0"><span>${fr(x)}</span><b>${+DB.pesees[x]} kg</b><button data-del="${esc(x)}" aria-label="Supprimer">✕</button></div>`).join("")}</div>`:""}`}
 function profil(){const p=P(),g=goals();const row=(s,l,v)=>`<div class="card"><div class="row sb"><h3>${l}</h3><button data-edit="${s}">Modifier</button></div><div class="mut">${v}</div></div>`;const names=(src,sel)=>src.filter(x=>sel.includes(x[0])).map(x=>x[1]).join(", ");
 return`<h1>Profil</h1>${row(0,"Toi",`${esc(p.prenom)} · ${p.age} ans · ${p.taille} cm · départ ${p.poids} kg · objectif ${p.cible||"–"} kg · ≈ ${g.kc} kcal par jour`)}${row(1,"Foyer",(p.foyer||[]).length?p.foyer.map(f=>esc(f.nom)).join(", "):"Toi seul")}${row(2,"Aliments",[names(ALL,p.allergies),p.deteste.map(c=>ING[c][0].replace(" (poids cuit)","")).join(", ")].filter(Boolean).join(" · ")||"Aucun filtre")}${row(3,"Cuisine",names(APP,p.appareils)||"Aucun appareil")}${row(4,"Sport",(names(MAT,p.materiel)||"Sans matériel")+" · "+p.frequence+" séances par semaine")}
+${(p.bannis||[]).length?`<div class="card"><h3>Plats refusés</h3>${p.bannis.map((x,n)=>`<div class="row sb" style="margin:6px 0"><span>${esc(x[1])}</span><button data-unhate="${n}">Remettre</button></div>`).join("")}</div>`:""}
 <div class="card"><h3>Sauvegarde</h3><p class="mut">${cloud?"Tes données sont enregistrées en ligne, sur ton compte.":"Tes données restent sur ce téléphone. Exporte-les de temps en temps."}</p><button class="big" data-export>Exporter mes données</button><label class="f"><span>Restaurer une sauvegarde</span><input type="file" id="imp" accept=".json"></label><p class="mut">${esc(msg)}</p></div>
 <p class="mut">Cette appli donne des repères généraux, pas un avis médical. En cas de maladie, de traitement, de grossesse ou d'obésité, fais valider ton programme par un médecin ou un diététicien.</p>`}
 
@@ -230,6 +253,9 @@ else if(d.swap){view={t:"s",a:d.swap.split(",").map(Number)};over();top0()}
 else if("close"in d){view=null;over()}
 else if(d.choose){const[w,dd,i,id]=d.choose.split(",");save("choix",`w${w}d${dd}i${i}`,id||null);view=null;over();draw()}
 else if(d.day!=null){day=+d.day;draw()}else if(d.sub){sub=d.sub;msg="";draw()}else if(d.span){span=+d.span;msg="";draw()}else if(d.week!=null){wk=+d.week;msg="";draw()}
+else if(d.hate){const r=REC(d.hate),n=r?r[2]:d.hate;if(confirm(`Ne plus jamais proposer « ${n} » ?`)){save("profil","moi",{...P(),bannis:[...(P().bannis||[]),[d.hate,n]]});view=null;over();draw()}}
+else if(d.unhate){const l=[...P().bannis];l.splice(+d.unhate,1);save("profil","moi",{...P(),bannis:l});draw()}
+else if("pdfshop"in d){pdfShop(wk).then(()=>{msg="PDF créé ✓ Il est dans tes téléchargements.";draw()},()=>{msg="PDF impossible, réessaie avec une connexion.";draw()})}
 else if("pdf"in d){pdf(wk).then(()=>{msg="PDF créé ✓ Il est dans tes téléchargements.";draw()},()=>{msg="PDF impossible, réessaie avec une connexion.";draw()})}
 else if("copy"in d){const t=shop(wk).map(([r,l])=>[r,l.filter(([c])=>!DB.courses[wk+"x"+span+"-"+c])]).filter(x=>x[1].length).map(([r,l])=>r+"\n"+l.map(x=>"- "+x[1]).join("\n")).join("\n\n");const ok=m=>{msg=m;draw()};navigator.clipboard.writeText(t).then(()=>ok("Liste copiée ✓"),()=>ok("Copie impossible ici."))}
 else if(d.meal!=null){const j=jour(),m=[...j.m];m[+d.meal]=m[+d.meal]?0:1;save("journal",now(),{m,w:j.w});draw()}
@@ -248,6 +274,7 @@ function parse(text){const out={};for(const l of text.split(/\r?\n/)){const m=l.
 
 document.addEventListener("input",ev=>{const t=ev.target,k=t.dataset.f;if(k&&wiz){wiz.p[k]=t.type=="checkbox"?t.checked:k=="frequence"?+t.value:t.value;if(k=="sexe")redo()}});
 document.addEventListener("change",async ev=>{const t=ev.target;if(t.dataset.buy){save("courses",t.dataset.buy,t.checked?1:null)}else if(t.dataset.preg!=null&&wiz){wiz.p.foyer[t.dataset.preg].enceinte=t.checked}
+else if(t.dataset.restes!=null){save("profil","moi",{...P(),restes:t.checked});draw()}
 else if(t.id=="csv"&&t.files[0]){const o=parse(await t.files[0].text()),k=Object.keys(o).sort().slice(-60);k.forEach(x=>save("pesees",x,o[x]));msg=k.length?k.length+" pesée(s) importée(s).":"Aucune pesée reconnue.";draw()}
 else if(t.id=="imp"&&t.files[0]){try{const j=JSON.parse(await t.files[0].text());if(j.app!="coach"||!j.data.profil.moi)throw 0;for(const c in DB)for(const k in j.data[c]||{})save(c,k,j.data[c][k]);msg="Sauvegarde restaurée ✓"}catch(e){msg="Ce fichier n'est pas une sauvegarde valide."}draw()}});
 function local(){cloud=null;for(const c in DB)DB[c]=ls(c);ready=true;draw()}
